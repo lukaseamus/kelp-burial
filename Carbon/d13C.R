@@ -28,7 +28,7 @@ acid <- here("Carbon", "Acidification.csv") %>%
 sed_carb <- here("Carbon", "d13C_Sediment.csv") %>%
   read_csv() %>%
   mutate(Date = Date %>% dmy()) %>%
-  filter(Reliable | Date == dmy("26.10.26")) %T>% # Take only reliable samples
+  filter(Reliable) %T>% # Take only reliable samples
   print()
 
 sed_carb %>%
@@ -443,7 +443,7 @@ time_samples$summary() %>%
   summarise(rhat_1.001 = mean( rhat > 1.001 ),
             rhat_mean = mean(rhat),
             rhat_sd = sd(rhat))
-# No rhat above 1.001. rhat = 1.00 ± 0.000126.
+# No rhat above 1.001. rhat = 1.00 ± 0.000122.
 
 # Chains
 require(bayesplot)
@@ -1003,7 +1003,7 @@ Fig_4 <- sed %>%
   ggplot() +
     geom_rect(
       aes(xmin = Depth - 0.45, xmax = Depth + 0.45,
-          ymin = 1e-4, ymax = Proportion, fill = Species)
+          ymin = 1e-6, ymax = Proportion, fill = Species)
     ) +
     # geom_col(aes(Depth, Proportion, fill = Species)) +
     scale_fill_manual(values = c("#c3b300", "#627d0e", "#f1c700"),
@@ -1015,8 +1015,8 @@ Fig_4 <- sed %>%
     #   labels = scales::label_number(accuracy = c(1, .1, 1))
     # ) +
     scale_y_log10(
-      limits = 10^c(-4, 0),
-      breaks = 10^seq(-4, 0, 2),
+      limits = 10^c(-6, 0),
+      breaks = 10^seq(-6, 0, 3),
       labels = scales::label_log()
     ) +
     facet_nested(
