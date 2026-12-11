@@ -1,0 +1,9 @@
+Species,Load,Sediment,tau_percent,t0.5_final,Percentage_365,g_m2,g_C_m2
+Ecklonia radiata,10,Coarse sand,0.92 ± 0.2 (0.91),79 ± 20 (76),0.59 ± 0.73 (0.33),1182 ± 8,395 ± 5.6
+Ecklonia radiata,10,Fine sand,0.82 ± 0.18 (0.82),89 ± 24 (84),0.94 ± 0.96 (0.66),1182 ± 8,395 ± 5.6
+Laminaria hyperborea,1,Silt,0.92 ± 0.56 (0.82),127 ± 381 (85),1.7 ± 2.4 (0.69),126 ± 1.5,46 ± 0.8
+Laminaria hyperborea,7.5,Silt,0.92 ± 0.41 (0.87),101 ± 123 (79),1.3 ± 1.9 (0.57),886 ± 2.7,321 ± 4.3
+Laminaria hyperborea,15,Silt,1 ± 0.53 (0.96),94 ± 106 (72),1.2 ± 2 (0.41),1772 ± 4.7,642 ± 8.5
+Laminaria ochroleuca,1,Silt,1.3 ± 0.78 (1.2),87 ± 127 (57),1 ± 1.9 (0.089),124 ± 0.98,34 ± 1
+Laminaria ochroleuca,7.5,Silt,1.4 ± 0.67 (1.2),69 ± 67 (56),0.67 ± 1.3 (0.071),886 ± 1.9,243 ± 7.1
+Laminaria ochroleuca,15,Silt,1.5 ± 0.83 (1.4),67 ± 97 (50),0.66 ± 1.5 (0.016),1766 ± 0.84,485 ± 14

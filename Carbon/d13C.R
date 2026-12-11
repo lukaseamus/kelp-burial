@@ -152,7 +152,7 @@ baseline_summary <- sed %>%
   ) %T>%
   print()
 # Mean and median are practically identical in all cases.
-# Summarise for Table 1:
+# Summarise for Table 2:
 require(glue)
 baseline_summary %<>%
   mutate(
@@ -170,12 +170,12 @@ baseline_summary %<>%
   print()
 
 baseline_summary %>%
-  write_csv(here("Tables", "Table_1b.csv"))
+  write_csv(here("Tables", "Table_3b.csv"))
 
 require(officer)
 read_docx() %>%
   body_add_table(value = baseline_summary) %>%
-  print(target = here("Tables", "Table_1b.docx"))
+  print(target = here("Tables", "Table_3b.docx"))
 
 # 1.4.2 Enriched kelp ####
 kelp_summary <- kelp_carb %>%
@@ -228,8 +228,7 @@ read_docx() %>%
   
 sed %<>%
   filter(
-    (Experiment == "United Kingdom" | Depth < 10.5) &
-      !is.na(d13C) & Acidified
+    !is.na(d13C) & Acidified
   ) %T>%
   print()
 
@@ -370,34 +369,89 @@ sed_sum <- sed %>%
 # 2.1 Time ####
 # 2.1.1 Prior simulation ####
 require(extraDistr)
-tibble(n = 1:1e3,
-       alpha_mu = rnorm( 1e3 , log(0.1) , 1 ),
-       alpha_sigma_sp = rhnorm( 1e3 , 1 ),
-       alpha_sigma_sed = rhnorm( 1e3 , 1 ),
-       beta = rnorm( 1e3 , 0 , 0.1 ),
-       gamma_mu = rnorm( 1e3 , qlogis(0.1) , 1 ),
-       gamma_sigma_sp = rhnorm( 1e3 , 1 ),
-       gamma_sigma_sed = rhnorm( 1e3 , 1 ),
-       delta = rnorm( 1e3 , 0 , 0.1 ),
-       nu = rgamma( 1e3 , 30^2 / 20^2 , 30 / 20^2 )) %>%
+# I first used a compartmentalised exponential decay model but this is less 
+# realistic so now I am using a composite exponential decay model following 
+# Rovira & Rovira (2010) https://doi.org/10.1016/j.geoderma.2009.11.033.
+
+# tibble(n = 1:1e3,
+#        alpha_mu = rnorm( 1e3 , log(0.1) , 1 ),
+#        alpha_sigma_sp = rhnorm( 1e3 , 1 ),
+#        alpha_sigma_sed = rhnorm( 1e3 , 1 ),
+#        beta = rnorm( 1e3 , 0 , 0.1 ),
+#        gamma_mu = rnorm( 1e3 , qlogis(0.1) , 1 ),
+#        gamma_sigma_sp = rhnorm( 1e3 , 1 ),
+#        gamma_sigma_sed = rhnorm( 1e3 , 1 ),
+#        delta = rnorm( 1e3 , 0 , 0.1 ),
+#        nu = rgamma( 1e3 , 30^2 / 20^2 , 30 / 20^2 )) %>%
+#   mutate(
+#     k = exp(
+#       alpha_mu +
+#         rnorm( n() , 0 , alpha_sigma_sp ) + 
+#         rnorm( n() , 0 , alpha_sigma_sed ) + 
+#         beta * 10 # for 10 g kelp
+#     ),
+#     r = plogis(
+#       gamma_mu +
+#         rnorm( n() , 0 , gamma_sigma_sp ) + 
+#         rnorm( n() , 0 , gamma_sigma_sed ) + 
+#         delta * 10 # for 10 g kelp
+#     )
+#   ) %>%
+#   expand_grid(Day = sed_sum %$% 
+#                 seq(min(Day), max(Day), length.out = 100)) %>%
+#   mutate(
+#     mu = (1 - r) * exp( -k * Day ) + r,
+#     Proportion = rbeta( n() , mu * nu , (1 - mu) * nu )
+#   ) %>%
+#   pivot_longer(cols = c(mu, Proportion),
+#                names_to = "parameter") %>%
+#   ggplot(aes(Day, value, group = n)) +
+#     geom_line(alpha = 0.05) +
+#     coord_cartesian(expand = F, clip = "off") +
+#     facet_wrap(~parameter, scale = "free", nrow = 1) +
+#     theme_minimal() +
+#     theme(panel.grid = element_blank())
+
+tibble(
+  n = 1:1e3,
+  log_alpha_mu = rnorm( 1e3 , log(0.1) , 1 ),
+  log_alpha_sigma_sp = rhnorm( 1e3 , 0.5 ),
+  log_alpha_sigma_sed = rhnorm( 1e3 , 0.5 ),
+  beta = rnorm( 1e3 , 0 , 0.1 ),
+  log_tau_mu = rnorm( 1e3 , log(0.1) , 1 ),
+  log_tau_sigma_sp = rhnorm( 1e3 , 0.5 ),
+  log_tau_sigma_sed = rhnorm( 1e3 , 0.5 ),
+  gamma = rnorm( 1e3 , 0 , 0.1 ),
+  log_lambda_mu = rnorm( 1e3 , log(0.1) , 1 ),
+  log_lambda_sigma_sp = rhnorm( 1e3 , 0.5 ),
+  log_lambda_sigma_sed = rhnorm( 1e3 , 0.5 ),
+  delta = rnorm( 1e3 , 0 , 0.1 ),
+  nu = rgamma( 1e3 , 30^2 / 20^2 , 30 / 20^2 )
+) %>%
   mutate(
-    k = exp(
-      alpha_mu +
-        rnorm( n() , 0 , alpha_sigma_sp ) + 
-        rnorm( n() , 0 , alpha_sigma_sed ) + 
+    alpha = exp(
+      rnorm( n() , log_alpha_mu , log_alpha_sigma_sp ) + 
+        rnorm( n() , 0 , log_alpha_sigma_sed ) + 
         beta * 10 # for 10 g kelp
     ),
-    r = plogis(
-      gamma_mu +
-        rnorm( n() , 0 , gamma_sigma_sp ) + 
-        rnorm( n() , 0 , gamma_sigma_sed ) + 
-        delta * 10 # for 10 g kelp
+    tau = exp(
+      rnorm( n() , log_tau_mu , log_tau_sigma_sp ) + 
+        rnorm( n() , 0 , log_tau_sigma_sed ) + 
+        gamma * 10
+    ),
+    lambda = exp(
+      rnorm( n() , log_lambda_mu , log_lambda_sigma_sp ) + 
+        rnorm( n() , 0 , log_lambda_sigma_sed ) + 
+        delta * 10
     )
   ) %>%
-  expand_grid(Day = sed_sum %$% 
-                seq(min(Day), max(Day), length.out = 100)) %>%
+  expand_grid(
+    Day = sed_sum %$% seq(min(Day), max(Day), length.out = 100)
+  ) %>%
   mutate(
-    mu = (1 - r) * exp( -k * Day ) + r,
+    mu = exp(
+      -tau * Day + ( alpha - tau ) / lambda * ( exp( -lambda * Day ) - 1 )
+    ),
     Proportion = rbeta( n() , mu * nu , (1 - mu) * nu )
   ) %>%
   pivot_longer(cols = c(mu, Proportion),
@@ -408,6 +462,7 @@ tibble(n = 1:1e3,
     facet_wrap(~parameter, scale = "free", nrow = 1) +
     theme_minimal() +
     theme(panel.grid = element_blank())
+# Looks reasonable
 
 # 2.1.2 Stan model ####
 require(cmdstanr)
@@ -443,7 +498,7 @@ time_samples$summary() %>%
   summarise(rhat_1.001 = mean( rhat > 1.001 ),
             rhat_mean = mean(rhat),
             rhat_sd = sd(rhat))
-# No rhat above 1.001. rhat = 1.00 ± 0.000122.
+# No rhat above 1.001. rhat = 1.00 ± 0.0000952.
 
 # Chains
 require(bayesplot)
@@ -452,8 +507,18 @@ time_samples$draws(format = "df") %>%
 
 # Pairs
 time_samples$draws(format = "df") %>%
-  mcmc_pairs(pars = c("alpha_mu", "gamma_mu", "beta", "delta"))
-# No correlation
+  mcmc_pairs(pars = c("log_alpha_mu", "log_tau_mu", "log_lambda_mu"))
+time_samples$draws(format = "df") %>%
+  mcmc_pairs(pars = c("log_alpha_mu", "log_alpha_sp[1]", "log_alpha_sed[1]"))
+time_samples$draws(format = "df") %>%
+  mcmc_pairs(pars = c("log_tau_mu", "log_tau_sp[1]", "log_tau_sed[1]"))
+time_samples$draws(format = "df") %>%
+  mcmc_pairs(pars = c("log_lambda_mu", "log_lambda_sp[1]", "log_lambda_sed[1]"))
+time_samples$draws(format = "df") %>%
+  mcmc_pairs(pars = c("beta", "gamma", "delta"))
+# Some correlation between species and sediment, and between beta and delta 
+# suggesting nonidentifiability between the effect of load on the initial 
+# decay rate and the decay constant of the decay rate. Nothing concerning.
 
 # 2.1.4 Prior-posterior comparison ####
 source("functions.R")
@@ -471,11 +536,15 @@ time_prior %>%
   prior_posterior_draws(
     posterior_samples = time_samples,
     group = sed_sum %>% select(Species, Sediment),
-    parameters = c("alpha_mu", "alpha_sigma_sp", "alpha_sp[Species]",
-                   "alpha_sigma_sed", "alpha_sed[Sediment]", 
-                   "beta", "gamma_mu", "gamma_sigma_sp", "gamma_sp[Species]",
-                   "gamma_sigma_sed", "gamma_sed[Sediment]", 
-                   "delta", "nu"),
+    parameters = c(
+      "log_alpha_mu", "log_alpha_sigma_sp", "log_alpha_sp[Species]",
+      "log_alpha_sigma_sed", "log_alpha_sed[Sediment]", 
+      "log_tau_mu", "log_tau_sigma_sp", "log_tau_sp[Species]",
+      "log_tau_sigma_sed", "log_tau_sed[Sediment]",
+      "log_lambda_mu", "log_lambda_sigma_sp", "log_lambda_sp[Species]",
+      "log_lambda_sigma_sed", "log_lambda_sed[Sediment]",
+      "beta", "gamma", "delta", "nu"
+    ),
     format = "long"
     ) %>%
   prior_posterior_plot(
@@ -488,61 +557,81 @@ time_prior %>%
 time_prior_posterior_global <- time_prior %>% 
   prior_posterior_draws(
     posterior_samples = time_samples,
-    parameters = c("alpha_mu", "alpha_sigma_sp", "alpha_sigma_sed", "beta", 
-                   "gamma_mu", "gamma_sigma_sp", "gamma_sigma_sed", "delta", 
-                   "nu"),
+    parameters = c(
+      "log_alpha_mu", "log_alpha_sigma_sp", "log_alpha_sigma_sed", "beta", 
+      "log_tau_mu", "log_tau_sigma_sp", "log_tau_sigma_sed", "gamma",
+      "log_lambda_mu", "log_lambda_sigma_sp", "log_lambda_sigma_sed", "delta",
+      "nu"
+    ),
     format = "short"
   ) %>% 
-  mutate( # Calculate k and r for new kelp species and sediment types
-    k = exp(
-      alpha_mu + 
-        rnorm( n() , 0 , alpha_sigma_sp ) +
-        rnorm( n() , 0 , alpha_sigma_sed ) +
+  mutate( # Calculate alpha, tau and lambda for new kelp species and sediment types
+    alpha = exp(
+      rnorm( n() , log_alpha_mu , log_alpha_sigma_sp ) +
+        rnorm( n() , 0 , log_alpha_sigma_sed ) +
         beta * 0 # prediction for 10 g kelp because load is centred on 10
-    ), 
-    t0.5 = log(2) / k, # half-life
-    r = plogis(
-      gamma_mu + 
-        rnorm( n() , 0 , gamma_sigma_sp ) +
-        rnorm( n() , 0 , gamma_sigma_sed ) +
+    ),
+    tau = exp(
+      rnorm( n() , log_tau_mu , log_tau_sigma_sp ) +
+        rnorm( n() , 0 , log_tau_sigma_sed ) +
+        gamma * 0
+    ),
+    lambda = exp(
+      rnorm( n() , log_lambda_mu , log_lambda_sigma_sp ) +
+        rnorm( n() , 0 , log_lambda_sigma_sed ) +
         delta * 0
-    )
+    ),
+    # alpha and tau are just decay rates (day^-1) so it is possible to calculate
+    # the corresponding initial and final half-lives (days) as
+    t0.5_initial = log(2)/alpha,
+    t0.5_final = log(2)/tau,
+    # Prediction for the remaining proportion after one year
+    mu_365 = exp( 
+      -tau * 365 + ( alpha - tau ) / lambda * ( exp( -lambda * 365 ) - 1 )
+    ),
+    Proportion_365 = rbeta( n() , mu_365 * nu , (1 - mu_365) * nu )
   ) %T>%
   print()
 
 time_prior_posterior <- sed_sum %>% # Get treatment combinations
   distinct(Species, Sediment, Load) %>%
-  cross_join( # Join global parameters
-    time_prior %>% 
-      prior_posterior_draws(
-        posterior_samples = time_samples,
-        parameters = c("alpha_mu", "beta", "gamma_mu", "delta", "nu"),
-        format = "short"
-      )
-  ) %>%
   full_join( # Join species parameters
     time_prior %>% 
       prior_posterior_draws(
         posterior_samples = time_samples,
         group = sed_sum %>% select(Species),
-        parameters = c("alpha_sp[Species]", "gamma_sp[Species]"),
+        parameters = c(
+          "log_alpha_sp[Species]", "log_tau_sp[Species]", "log_lambda_sp[Species]",
+          "beta", "gamma", "delta", "nu"
+        ),
         format = "short"
-      )
+      ),
+    relationship = "many-to-many"
   ) %>%
   full_join( # Join sediment parameters
     time_prior %>% 
       prior_posterior_draws(
         posterior_samples = time_samples,
         group = sed_sum %>% select(Sediment),
-        parameters = c("alpha_sed[Sediment]", "gamma_sed[Sediment]"),
+        parameters = c(
+          "log_alpha_sed[Sediment]", "log_tau_sed[Sediment]", "log_lambda_sed[Sediment]"
+        ),
         format = "short"
-      )
+      ),
+    relationship = "many-to-many"
   ) %>%
-  mutate( # Calculate k and r for existing treatments
+  mutate( # Calculate alpha, tau and lambda for existing treatments
     Load_c = Load - 10, # centred load
-    k = exp( alpha_mu + alpha_sp + alpha_sed + beta * Load_c ),
-    t0.5 = log(2) / k, # half-life
-    r = plogis( gamma_mu + gamma_sp + gamma_sed + delta * Load_c )
+    alpha = exp( log_alpha_sp + log_alpha_sed + beta * Load_c ),
+    tau = exp( log_tau_sp + log_tau_sed + gamma * Load_c ),
+    lambda = exp( log_lambda_sp + log_lambda_sed + delta * Load_c ),
+    t0.5_initial = log(2)/alpha,
+    t0.5_final = log(2)/tau,
+    # Prediction for the remaining proportion after one year
+    mu_365 = exp( 
+      -tau * 365 + ( alpha - tau ) / lambda * ( exp( -lambda * 365 ) - 1 )
+    ),
+    Proportion_365 = rbeta( n() , mu_365 * nu , (1 - mu_365) * nu )
   ) %>% # Embed prior in treatments
   filter(Species == "Ecklonia radiata" & Sediment == "Coarse sand" &
            Load == 10 & distribution == "prior" |
@@ -558,7 +647,9 @@ time_prior_posterior <- sed_sum %>% # Get treatment combinations
       distribution == "prior", NA, Load
     )
   ) %>%
-  select(starts_with("."), Species, Sediment, Load, k, t0.5, r, nu) %T>%
+  select(starts_with("."), Species, Sediment, Load, 
+         alpha, tau, lambda, nu, t0.5_initial, t0.5_final,
+         mu_365, Proportion_365) %T>%
   print()
 
 # Save parameter distributions
@@ -569,77 +660,95 @@ time_prior_posterior %>%
 
 # 2.1.6 Prediction ####
 time_prediction <- time_prior_posterior %>%
-  mutate(Treatment = str_c(Species, Sediment, Load, sep = " ")) %>%
+  mutate(
+    Treatment = str_c(Species, Sediment, Load) %>%
+      if_else(is.na(.), "Prior", .)
+  ) %>%
   spread_continuous(
     data = sed_sum %>%
-      mutate(Treatment = str_c(Species, Sediment, Load, sep = " ")),
+      mutate(Treatment = str_c(Species, Sediment, Load)),
     predictor_name = "Day",
     group_name = "Treatment"
   ) %>%
-  mutate( 
-    mu = (1 - r) * exp( -k * Day ) + r,
+  mutate(
+    k = ( alpha - tau ) * exp( -lambda * Day ) + tau, # dynamic k (day^-1)
+    t0.5 = log(2)/k, # dynamic half-life (days) derived from k
+    mu = exp( # the mean prediction for the remaining proportion of mass
+      -tau * Day + ( alpha - tau ) / lambda * ( exp( -lambda * Day ) - 1 )
+    ),
     Proportion = rbeta( n() , mu * nu , (1 - mu) * nu )
   ) %>%
   group_by(Species, Sediment, Load, Day) %>%
-  median_qi(mu, Proportion, .width = c(.5, .8, .9)) %T>%
+  median_qi(k, t0.5, mu, Proportion, .width = c(.5, .8, .9)) %T>%
   print()
 
 time_prediction %>%
   write_rds(here("Carbon", "RDS", "time_prediction.rds"))
 
+# Predict realised half-life, i.e. the actual time when the remaining 
+# proportion is a half?
+
 # 2.2 Depth ####
-# I am envisioning a model of the form L * exp( -k * Day ) + R which can be used
-# to test if there is a putative refractory fraction remaining at a certain depth.
 
 
 # 3. Figures ####
 # Define custom theme
-mytheme <- theme(panel.background = element_blank(),
-                 panel.grid.major = element_blank(),
-                 panel.grid.minor = element_blank(),
-                 panel.border = element_blank(),
-                 plot.margin = margin(0.2, 0.2, 0.2, 0.2, unit = "cm"),
-                 axis.line = element_line(),
-                 axis.title = element_text(size = 12, hjust = 0),
-                 axis.text = element_text(size = 10, colour = "black"),
-                 axis.ticks.length = unit(.25, "cm"),
-                 axis.ticks = element_line(colour = "black", lineend = "square"),
-                 legend.key = element_blank(),
-                 legend.key.width = unit(.25, "cm"),
-                 legend.key.height = unit(.45, "cm"),
-                 legend.key.spacing.x = unit(.5, "cm"),
-                 legend.key.spacing.y = unit(.05, "cm"),
-                 legend.background = element_blank(),
-                 legend.position = "top",
-                 legend.justification = 0,
-                 legend.text = element_text(size = 12, hjust = 0),
-                 legend.title = element_blank(),
-                 legend.margin = margin(0, 0, 0, 0, unit = "cm"),
-                 strip.background = element_blank(),
-                 strip.text = element_text(size = 12, hjust = 0),
-                 panel.spacing.x = unit(0.6, "cm"),
-                 panel.spacing.y = unit(0.6, "cm"),
-                 text = element_text(family = "Futura"))
-
-# 2.1 Figure 1 ####
-require(ggh4x)
-Fig_1 <- sed %>%
-  filter(Depth < 10) %>% # Remove 11th cm horizon for Laminaria
-  mutate(
-    alpha = if_else(
-      Sediment == "Fine sand" & Day == 0,
-      .5, 1 # halve opacity for replicated control cores
+mytheme <- theme(
+  panel.background = element_blank(),
+  panel.grid.major = element_blank(),
+  panel.grid.minor = element_blank(),
+  panel.border = element_blank(),
+  plot.margin = margin(0.2, 0.2, 0.2, 0.2, unit = "cm"),
+  axis.line = element_line(),
+  axis.title = element_text(size = 12, hjust = 0),
+  axis.text = element_text(size = 10, colour = "black"),
+  axis.ticks.length = unit(.25, "cm"),
+  axis.ticks = element_line(colour = "black", lineend = "square"),
+  legend.key = element_blank(),
+  legend.key.width = unit(.25, "cm"),
+  legend.key.height = unit(.45, "cm"),
+  legend.key.spacing.x = unit(.5, "cm"),
+  legend.key.spacing.y = unit(.05, "cm"),
+  legend.background = element_blank(),
+  legend.position = "top",
+  legend.justification = 0,
+  legend.text = element_text(size = 12, hjust = 0),
+  legend.title = element_blank(),
+  legend.margin = margin(0, 0, 0, 0, unit = "cm"),
+  strip.background = element_blank(),
+  strip.text.x = element_text(
+    size = 12, hjust = 0, margin = margin(
+      4.4, 4.4, 4.4, 0
     )
-  ) %>%
+  ),
+  strip.text.y = element_text(
+    size = 12, hjust = 0, margin = margin(
+      0, 4.4, 4.4, 4.4
+    )
+  ),
+  panel.spacing.x = unit(.8, "cm"),
+  panel.spacing.y = unit(.8, "cm"),
+  text = element_text(family = "Futura")
+)
+
+# 2.1 Figure S1 ####
+require(ggh4x)
+Fig_S1 <- sed %>%
+  filter(Depth < 10) %>% # Remove 11th cm horizon for Laminaria
+  # mutate(
+  #   alpha = if_else(
+  #     Sediment == "Fine sand" & Day == 0,
+  #     .5, 1 # halve opacity for replicated control cores
+  #   )
+  # ) %>%
   ggplot() +
     geom_point(
       aes(Day, Fraction * 100, colour = Species, alpha = alpha), 
-      shape = 16, size = 2.5
+      shape = 16, size = 2.5, alpha = 0.8
     ) +
     geom_hline(yintercept = 0, lineend = "square") +
     scale_colour_manual(values = c("#c3b300", "#627d0e", "#f1c700"),
                         guide = "none") +
-    scale_alpha_identity() +
     facet_nested(
       Depth ~ Species + Sediment + Load, 
       nest_line = TRUE, solo_line = TRUE,
@@ -648,7 +757,7 @@ Fig_1 <- sed %>%
       strip = strip_nested(
         clip = "off", by_layer_x = TRUE,
         text_x = list(element_text(face = "italic"), NULL, NULL),
-        text_y = element_text(angle = 0, hjust = 0, vjust = 1)
+        text_y = element_text(angle = 270, hjust = 0, vjust = 1)
       ),
       labeller = labeller(
         Depth = c(
@@ -699,21 +808,20 @@ Fig_1 <- sed %>%
     labs(x = "Time since kelp addition (days)",
          y = expression("Kelp fraction of sediment C"["org"]*" (%)")) +
     coord_cartesian(expand = FALSE, clip = "off") +
-    mytheme +
-    theme(plot.margin = margin(0.2, 0.1, 0.2, 0.2, unit = "cm"))
+    mytheme
 
-Fig_1
+Fig_S1
 
-Fig_1 %>%
-  ggsave(filename = "Fig_1.pdf", path = "Figures",
-         device = cairo_pdf, height = 24, width = 24, units = "cm")
+Fig_S1 %>%
+  ggsave(filename = "Fig_S1.pdf", path = "Figures",
+         device = cairo_pdf, height = 28.5, width = 21, units = "cm")
 
-# 2.2 Figure 2 ####
-Fig_2 <- sed %>%
+# 2.2 Figure 1 ####
+Fig_1 <- sed %>%
   filter(Depth < 10) %>%
   ggplot() +
     geom_point(aes(Day, Proportion * 100, colour = Species), 
-               shape = 16, size = 2.5) +
+               shape = 16, size = 2.5, alpha = 0.8) +
     geom_hline(yintercept = 0, lineend = "square") +
     scale_colour_manual(values = c("#c3b300", "#627d0e", "#f1c700"),
                         guide = "none") +
@@ -725,7 +833,7 @@ Fig_2 <- sed %>%
       strip = strip_nested(
         clip = "off", by_layer_x = TRUE,
         text_x = list(element_text(face = "italic"), NULL, NULL),
-        text_y = element_text(angle = 0, hjust = 0, vjust = 1)
+        text_y = element_text(angle = 270, hjust = 0, vjust = 1)
       ),
       labeller = labeller(
         Depth = c(
@@ -778,23 +886,22 @@ Fig_2 <- sed %>%
     labs(x = "Time since kelp addition (days)",
          y = "Remaining kelp (%)") +
     coord_cartesian(expand = FALSE, clip = "off") +
-    mytheme +
-    theme(plot.margin = margin(0.2, 0.1, 0.2, 0.2, unit = "cm"))
+    mytheme
 
-Fig_2
+Fig_1
 
-Fig_2 %>%
-  ggsave(filename = "Fig_2.pdf", path = "Figures",
-         device = cairo_pdf, height = 24, width = 24, units = "cm")
+Fig_1 %>%
+  ggsave(filename = "Fig_1.pdf", path = "Figures",
+         device = cairo_pdf, height = 28.5, width = 21, units = "cm")
 
-# 2.3 Figure 3 ####
+# 2.3 Figure 2 ####
 # Proportion over time
-Fig_3a <- time_prediction %>%
+Fig_2a <- time_prediction %>%
   filter(Species != "Prior") %>%
   ggplot() +
     geom_point(data = sed_sum %>% filter(Day != 0),
                aes(Day, Proportion * 100, colour = Species), 
-               shape = 16, size = 2.5) +
+               shape = 16, size = 2.5, alpha = 0.8) +
     geom_line(aes(Day, Proportion * 100, colour = Species)) +
     geom_ribbon(aes(Day, ymin = Proportion.lower * 100, 
                     ymax = Proportion.upper * 100,
@@ -837,27 +944,208 @@ Fig_3a <- time_prediction %>%
          y = "Remaining kelp (%)") +
     coord_cartesian(expand = FALSE, clip = "off") +
     mytheme +
-    theme(plot.margin = margin(0.2, 0.5, 0.2, 0.2, unit = "cm"))
+    theme(
+      plot.margin = margin(0, 0.5, 0.5, 0.2, unit = "cm")
+    )
 
-Fig_3a
+Fig_2a
 
 # Half-life
-Fig_3b <- time_prior_posterior %>%
+Fig_2b <- time_prediction %>%
   filter(Species != "Prior") %>%
   ggplot() +
-    geom_density(aes(t0.5, fill = Species),
-                 n = 2^10, bw = 6 * 0.02, colour = NA) +
+    geom_line(aes(Day, t0.5, colour = Species)) +
+    geom_ribbon(aes(Day, ymin = t0.5.lower, 
+                    ymax = t0.5.upper,
+                    alpha = factor(.width),
+                    fill = Species)) +
+    scale_colour_manual(values = c("#c3b300", "#627d0e", "#f1c700"),
+                        guide = "none") +
     scale_fill_manual(values = c("#c3b300", "#627d0e", "#f1c700"),
                       guide = "none") +
-    scale_x_continuous(
-      limits = c(0, 10),
-      breaks = seq(0, 10, 5),
+    scale_alpha_manual(values = c(0.5, 0.4, 0.3), guide = "none") +
+    facet_grid(
+      ~ Species + Sediment + Load,
+      scales = "free", space = "free_x",
+      labeller = labeller(
+        Load = c(
+          "1" = "1 g",
+          "7.5" = "7.5 g",
+          "10" = "10 g",
+          "15" = "15 g"
+        )
+      )
+    ) +
+    facetted_pos_scales(
+      x = list(
+        Species == "Ecklonia radiata" ~
+          scale_x_continuous(limits = c(0, 120),
+                             breaks = seq(0, 120, 30)),
+        Species %>% str_detect("Laminaria") ~
+          scale_x_continuous(limits = c(0, 30),
+                             breaks = c(0, 30))
+      )
+    ) +
+    labs(x = "Time since kelp addition (days)",
+         y = "Half-life (days)") +
+    coord_cartesian(ylim = c(0, 300), expand = FALSE, clip = "off") +
+    mytheme +
+    theme(
+      plot.margin = margin(0.2, 0.5, 0, 0.2, unit = "cm"),
+      strip.text.x = element_blank(), # already clear from Fig_2a
+      strip.text.y = element_blank()
+    )
+
+Fig_2b
+
+# Decay rate
+Fig_2b_alt <- time_prediction %>%
+  filter(Species != "Prior") %>%
+  ggplot() +
+    geom_line(aes(Day, k, colour = Species)) +
+    geom_ribbon(aes(Day, ymin = k.lower, 
+                    ymax = k.upper,
+                    alpha = factor(.width),
+                    fill = Species)) +
+    scale_colour_manual(values = c("#c3b300", "#627d0e", "#f1c700"),
+                        guide = "none") +
+    scale_fill_manual(values = c("#c3b300", "#627d0e", "#f1c700"),
+                      guide = "none") +
+    scale_alpha_manual(values = c(0.5, 0.4, 0.3), guide = "none") +
+    scale_y_continuous(labels = scales::label_number(accuracy = c(1, .1, 1, .1, 1))) +
+    facet_grid(
+      ~ Species + Sediment + Load, 
+      scales = "free", space = "free_x",
+      labeller = labeller(
+        Load = c(
+          "1" = "1 g",
+          "7.5" = "7.5 g",
+          "10" = "10 g",
+          "15" = "15 g"
+        )
+      )
+    ) +
+    facetted_pos_scales(
+      x = list(
+        Species == "Ecklonia radiata" ~
+          scale_x_continuous(limits = c(0, 120),
+                             breaks = seq(0, 120, 30)),
+        Species %>% str_detect("Laminaria") ~
+          scale_x_continuous(limits = c(0, 30),
+                             breaks = c(0, 30))
+      )
+    ) +
+    labs(x = "Time since kelp addition (days)",
+         y = expression("Decay rate ("*italic("k")*", day"^-1*")")) +
+    coord_cartesian(ylim = c(0, 2), expand = FALSE, clip = "off") +
+    mytheme +
+    theme(
+      plot.margin = margin(0.2, 0.5, 0, 0.2, unit = "cm"),
+      strip.text.x = element_blank(),
+      strip.text.y = element_blank()
+    )
+
+Fig_2b_alt
+
+# Initial and final half-lives
+Fig_2c <- time_prior_posterior %>%
+  filter(Species != "Prior") %>%
+  pivot_longer(
+    cols = starts_with("t0.5"),
+    values_to = "t0.5",
+    names_to = "Stage",
+    names_prefix = "t0.5_"
+  ) %>%
+  ggplot() +
+    geom_density(aes(t0.5, fill = Species, alpha = Stage %>% fct_relevel("initial")),
+                 n = 2^10, bw = 6 * 0.02, colour = NA) +
+    scale_fill_manual(
+      values = c("#c3b300", "#627d0e", "#f1c700"),
+      guide = "none"
+    ) +
+    scale_alpha_manual(
+      values = c(1, .5),
+      labels = c(initial = "Initial", final = "Final"),
+      guide = guide_legend(
+        override.aes = list(fill = "#5b5b5e")
+      )
+    ) +
+    scale_x_log10(
+      limits = 10^c(-2, 4),
+      breaks = 10^seq(-1, 3, 2),
+      labels = scales::label_log(),
       oob = scales::oob_keep
     ) +
+    facet_grid(
+      ~ Species + Sediment + Load,
+      labeller = labeller(
+        Load = c(
+          "1" = "1 g",
+          "7.5" = "7.5 g",
+          "10" = "10 g",
+          "15" = "15 g"
+        ),
+        Sediment = c( # Abbreviate sand
+          "Coarse sand" = "Coarse",
+          "Fine sand" = "Fine"
+        )
+      )
+    ) +
+    labs(x = "Half-life (days)") +
+    coord_cartesian(
+      xlim = 10^c(-1, 3), ylim = c(0, 1.6),
+      expand = FALSE, clip = "off"
+    ) +
+    mytheme +
+    theme(
+      plot.margin = margin(0, 0.5, 0, 0.2, unit = "cm"),
+      axis.title.y = element_blank(),
+      axis.line.y = element_blank(),
+      axis.ticks.y = element_blank(),
+      axis.text.y = element_blank(),
+      legend.justification = "right",
+      strip.text.x = element_blank(),
+      strip.text.y = element_blank()
+    )
+
+Fig_2c
+
+require(patchwork)
+Fig_2 <- (
+  ( Fig_2a + 
+      theme( # x axis is already contained in Fig_2b
+        axis.text.x = element_blank(), 
+        axis.title.x = element_blank()
+      ) ) / 
+    Fig_2b / Fig_2c
+) +
+  plot_layout(heights = c(1, 1, 0.3))
+
+Fig_2
+
+Fig_2 %>%
+  ggsave(filename = "Fig_2.pdf", path = "Figures",
+         device = cairo_pdf, height = 16, width = 21, units = "cm")
+
+# 2.4 Figure 3 ####
+Fig_3 <- sed %>%
+  mutate(
+    Proportion = if_else(
+      Proportion == 0, 
+      min(Proportion[Proportion > 0]), 
+      Proportion
+    )
+  ) %>%
+  filter(Depth < 10 & Day == max(Day), .by = Species) %>%
+  ggplot() +
+    geom_col(aes(Depth, Proportion * 100, fill = Species)) +
+    scale_fill_manual(values = c("#c3b300", "#627d0e", "#f1c700"),
+                        guide = "none") +
+    scale_x_reverse(limits = c(0, 10), breaks = 0:10) +
     facet_nested(
-      ~ Species + Sediment + Load, 
-      # scales = "free_x", space = "free_x",
+      ~ Species + Sediment + Load,
       nest_line = TRUE, solo_line = TRUE,
+      scales = "free", space = "free",
       strip = strip_nested(
         clip = "off", by_layer_x = TRUE,
         text_x = list(element_text(face = "italic"), NULL, NULL)
@@ -875,64 +1163,28 @@ Fig_3b <- time_prior_posterior %>%
         )
       )
     ) +
-    # facetted_pos_scales(
-    #   x = list(
-    #     Species == "Ecklonia radiata" ~
-    #       scale_x_continuous(limits = c(0, 12),
-    #                          breaks = seq(0, 12, 3),
-    #                          oob = scales::oob_keep),
-    #     Species %>% str_detect("Laminaria") ~
-    #       scale_x_continuous(limits = c(0, 3),
-    #                          breaks = c(0, 3),
-    #                          oob = scales::oob_keep)
-    #   )
-    # ) +
-    labs(x = "Half-life of labile kelp (days)") +
-    coord_cartesian(expand = FALSE, clip = "off") +
+    facetted_pos_scales(
+      y = list(
+        Load %in% c(1, 7.5, 10) ~ 
+          scale_y_continuous(limits = c(0, 6), breaks = seq(0, 6, 3)),
+        Load == 15 ~
+          scale_y_continuous(limits = c(0, 12), breaks = seq(0, 12, 3))
+      )
+    ) +
+    labs(y = "Remaining kelp (%)",
+         x = "Depth (cm)") +
+    coord_flip(expand = FALSE, clip = "off") +
     mytheme +
-    theme(plot.margin = margin(0.2, 0.5, 0, 0.2, unit = "cm"),
-          axis.title.y = element_blank(),
-          axis.line.y = element_blank(),
-          axis.ticks.y = element_blank(),
-          axis.text.y = element_blank())
+    theme(plot.margin = margin(0.2, 0.5, 0.2, 0.2, unit = "cm"))
 
-Fig_3b
-
-# Refractory proportion
-Fig_3c <- time_prior_posterior %>%
-  filter(Species != "Prior") %>%
-  ggplot() +
-    geom_density(aes(r * 100, fill = Species),
-                 n = 2^10, bw = 20 * 0.02, colour = NA) +
-    scale_fill_manual(values = c("#c3b300", "#627d0e", "#f1c700"),
-                      guide = "none") +
-    scale_x_continuous(limits = c(0, 20),
-                       breaks = seq(0, 20, 10),
-                       oob = scales::oob_keep) +
-    facet_grid( ~ Species + Sediment + Load ) +
-    labs(x = "Putative refractory kelp (%)") +
-    coord_cartesian(expand = FALSE, clip = "off") +
-    mytheme +
-    theme(plot.margin = margin(0.2, 0.5, 0.2, 0.2, unit = "cm"),
-          axis.title.y = element_blank(),
-          axis.line.y = element_blank(),
-          axis.ticks.y = element_blank(),
-          axis.text.y = element_blank(),
-          strip.text = element_blank())
-
-Fig_3c
-
-require(patchwork)
-Fig_3 <- ( Fig_3a / Fig_3b / Fig_3c ) +
-          plot_layout(heights = c(1, 0.3, 0.3))
 Fig_3
 
 Fig_3 %>%
   ggsave(filename = "Fig_3.pdf", path = "Figures",
-         device = cairo_pdf, height = 16, width = 22, units = "cm")
+         device = cairo_pdf, height = 12, width = 21, units = "cm")
 
-# 2.4 Figure 4 ####
-Fig_4 <- sed %>%
+# 2.5 Figure S2 ####
+Fig_S2 <- sed %>%
   filter(Depth < 10 & Day == max(Day), .by = Species) %>%
   ggplot() +
     geom_col(aes(Depth, C_kelp_m2, fill = Species)) +
@@ -984,14 +1236,14 @@ Fig_4 <- sed %>%
     mytheme +
     theme(plot.margin = margin(0.2, 0.5, 0.2, 0.2, unit = "cm"))
 
-Fig_4
+Fig_S2
 
-Fig_4 %>%
-  ggsave(filename = "Fig_4.pdf", path = "Figures",
-         device = cairo_pdf, height = 12, width = 22, units = "cm")
+Fig_S2 %>%
+  ggsave(filename = "Fig_S2.pdf", path = "Figures",
+         device = cairo_pdf, height = 12, width = 21, units = "cm")
 
-# Alternative using proportion on log scale
-Fig_4 <- sed %>%
+# Alternative using proportion (on log scale)
+Fig_S2_alt <- sed %>%
   mutate(
     Proportion = if_else(
       Proportion == 0, 
@@ -1044,40 +1296,62 @@ Fig_4 <- sed %>%
          x = "Depth (cm)") +
     coord_flip(expand = FALSE, clip = "off") +
     mytheme +
-    theme(plot.margin = margin(0.2, 0.5, 0.2, 0.2, unit = "cm"),
-          panel.spacing.x = unit(1, "cm"))
+    theme(plot.margin = margin(0.2, 0.5, 0.2, 0.2, unit = "cm"))
 
-Fig_4
+Fig_S2_alt
 
 # 4. Tables ####
 # Calculate corresponding carbon influx loads
-loads <- sed %>% 
-  distinct(Species, Load) %>%
+loads <- cores %>% 
+  filter(Kelp > 0) %>%
+  select(Species, Kelp) %>%
+  mutate(
+    Load = case_when(
+      Kelp == 0 ~ 0,
+      Kelp < 2 ~ 1,
+      Kelp < 8 ~ 7.5,
+      Kelp < 11 ~ 10,
+      Kelp > 11 ~ 15
+    )
+  ) %>%
+  add_count(Species, Load) %>%
   left_join(
-    kelp_carb %>% filter(Date == "26.09.25"),
+    kelp_carb %>% 
+      filter(Date == "26.09.25") %>%
+      add_count(Species),
+    by = "Species",
     relationship = "many-to-many"
   ) %>%
   mutate(
-    g_C = Load * C / 100,
+    g_C = Kelp * C / 100,
+    g_m2 = Kelp / ( pi * 0.052^2 ),
     g_C_m2 = g_C / ( pi * 0.052^2 )
   ) %>%
   summarise(
     across(
-      c(g_C, g_C_m2),
+      c(Kelp, g_C, g_m2, g_C_m2),
       list(
         mean = mean,
         sd = sd
       )
     ),
+    n_g = unique(n.x),
+    n_C = unique(n.y),
     n = n(),
     .by = c(Species, Load)
   ) %>%
   mutate(
     across( 
       where(is.numeric), 
-      ~ if_else(.x < 100, signif(.x, 2), signif(.x, 3))
+      ~ case_when(
+        .x > 1e3 ~ signif(.x, 4), 
+        .x > 100 ~ signif(.x, 3),
+        TRUE ~ signif(.x, 2)
+      )
     ),
+    g = glue("{Kelp_mean} ± {Kelp_sd}"),
     g_C = glue("{g_C_mean} ± {g_C_sd}"),
+    g_m2 = glue("{g_m2_mean} ± {g_m2_sd}"),
     g_C_m2 = glue("{g_C_m2_mean} ± {g_C_m2_sd}")
   ) %>%
   select(!c(ends_with("mean"), ends_with("sd"), ends_with("median"))) %T>%
@@ -1092,15 +1366,20 @@ sed %>%
             n = n(),
             .by = Sediment) %>%
   mutate(
-    across(c(ends_with("mean"), ends_with("sd")), ~ signif(.x, 2)),
+    across(c(ends_with("mean"), ends_with("sd")),
+           ~ if_else(.x < 100, signif(.x, 2), signif(.x, 3))),
     g_C_m2 = glue("{g_C_m2_mean} ± {g_C_m2_sd} (n = {n})")
   )
 
-# Calculate global parameters
+# Summarise global parameters
 time_prior_posterior_global %>%
+  pivot_longer(
+    cols = !c(starts_with("."), distribution),
+    names_to = "parameter"
+  ) %>%
   summarise(
     across(
-      c(beta, delta, k, t0.5, r),
+      value,
       list(
         mean = mean,
         median = median,
@@ -1108,25 +1387,27 @@ time_prior_posterior_global %>%
       )
     ),
     n = n(),
-    # Probabilities that slopes are different from zero
-    P_beta = mean( beta < 0 ), # k is expected to decrease with load, i.e. beta < 0
-    P_delta = mean( delta > 0 ), # r is expected to increase with load, i.e. delta > 0
-    .by = distribution
+    P_below_0 = mean( value < 0 ), # Probabilities that values are smaller than zero
+    .by = c(distribution, parameter)
   ) %>%
   mutate(
     across( where(is.numeric) , ~ signif(.x, 2) ),
-    beta = glue("{beta_mean} ± {beta_sd} ({beta_median})"),
-    delta = glue("{delta_mean} ± {delta_sd} ({delta_median})"),
-    k = glue("{k_mean} ± {k_sd} ({k_median})"),
-    t0.5 = glue("{t0.5_mean} ± {t0.5_sd} ({t0.5_median})"),
-    r = glue("{r_mean * 100} ± {r_sd * 100} ({r_median * 100})")
+    value = glue("{value_mean} ± {value_sd} ({value_median})")
   ) %>%
-  select(!c(ends_with("mean"), ends_with("sd"), ends_with("median")))
-  
+  select(!c(ends_with("mean"), ends_with("sd"), ends_with("median"))) %>%
+  filter(
+    parameter %in% 
+      c("alpha", "tau", "lambda", "t0.5_initial", "t0.5_final",
+        "beta", "gamma", "delta", "mu_365", "Proportion_365")
+  )
+
+# Summarise parameters for treatment combinations
 time_summary <- time_prior_posterior %>%
   summarise(
     across(
-      c(k, t0.5, r),
+      c(alpha, tau, lambda,
+        t0.5_initial, t0.5_final,
+        Proportion_365),
       list(
         mean = mean,
         median = median,
@@ -1137,23 +1418,27 @@ time_summary <- time_prior_posterior %>%
     .by = c(Species, Sediment, Load)
   ) %>%
   mutate(
-    across( where(is.numeric) , ~ signif(.x, 2) ),
-    k = glue("{k_mean} ± {k_sd} ({k_median})"),
-    t0.5 = glue("{t0.5_mean} ± {t0.5_sd} ({t0.5_median})"),
-    r = glue("{r_mean * 100} ± {r_sd * 100}") # for r, mean = median
+    across( where(is.numeric) , ~ if_else(.x < 100, signif(.x, 2), signif(.x, 3)) ),
+    alpha = glue("{alpha_mean} ± {alpha_sd} ({alpha_median})"),
+    tau_percent = glue("{tau_mean * 100} ± {tau_sd * 100} ({tau_median * 100})"),
+    lambda = glue("{lambda_mean} ± {lambda_sd} ({lambda_median})"),
+    t0.5_initial = glue("{t0.5_initial_mean} ± {t0.5_initial_sd} ({t0.5_initial_median})"),
+    t0.5_final = glue("{t0.5_final_mean} ± {t0.5_final_sd} ({t0.5_final_median})"),
+    Percentage_365 = glue("{Proportion_365_mean * 100} ± {Proportion_365_sd * 100} ({Proportion_365_median * 100})")
   ) %>%
   select(!c(ends_with("mean"), ends_with("sd"), ends_with("median"))) %T>%
   print()
 
-Table_3 <- time_summary %>%
+Table_4 <- time_summary %>%
+  select(Species, Load, Sediment, tau_percent, t0.5_final, Percentage_365) %>%
   filter(Species != "Prior") %>%
-  full_join(loads %>% select(Species, Load, g_C_m2)) %>%
+  full_join(loads %>% select(Species, Load, g_m2, g_C_m2)) %>%
   arrange(Species) %T>%
   print()
 
-Table_3 %>%
-  write_csv(here("Tables", "Table_3.csv"))
+Table_4 %>%
+  write_csv(here("Tables", "Table_4.csv"))
 
 read_docx() %>%
-  body_add_table(value = Table_3) %>%
-  print(target = here("Tables", "Table_3.docx"))
+  body_add_table(value = Table_4) %>%
+  print(target = here("Tables", "Table_4.docx"))

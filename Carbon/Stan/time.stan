@@ -10,20 +10,28 @@ data{
 }
 
 parameters{
-  // Decay constant k
-  real alpha_mu; // Global intercept
-  real<lower=0> alpha_sigma_sp; // Interspecific variation
-  real<lower=0> alpha_sigma_sed; // Sediment variation
-  vector[n_Species] alpha_z_sp; // z-scores
-  vector[n_Sediment] alpha_z_sed;
+  // Initial decay rate
+  real log_alpha_mu; // Global intercept
+  real<lower=0> log_alpha_sigma_sp; // Interspecific variation
+  real<lower=0> log_alpha_sigma_sed; // Sediment variation
+  vector[n_Species] log_alpha_z_sp; // z-scores
+  vector[n_Sediment] log_alpha_z_sed;
   real beta; // Slope over carbon load
   
-  // "Refractory" proportion r
-  real gamma_mu;
-  real<lower=0> gamma_sigma_sp;
-  real<lower=0> gamma_sigma_sed; 
-  vector[n_Species] gamma_z_sp; 
-  vector[n_Sediment] gamma_z_sed;
+  // Final decay rate
+  real log_tau_mu;
+  real<lower=0> log_tau_sigma_sp;
+  real<lower=0> log_tau_sigma_sed;
+  vector[n_Species] log_tau_z_sp;
+  vector[n_Sediment] log_tau_z_sed;
+  real gamma;
+  
+  // Decay constant of decay rate
+  real log_lambda_mu;
+  real<lower=0> log_lambda_sigma_sp;
+  real<lower=0> log_lambda_sigma_sed;
+  vector[n_Species] log_lambda_z_sp;
+  vector[n_Sediment] log_lambda_z_sed;
   real delta;
   
   // Likelihood precision
@@ -32,41 +40,61 @@ parameters{
 
 transformed parameters{
   // Convert z-scores
-  vector[n_Species] alpha_sp = alpha_z_sp * alpha_sigma_sp + 0;
-  vector[n_Sediment] alpha_sed = alpha_z_sed * alpha_sigma_sed + 0;
-  vector[n_Species] gamma_sp = gamma_z_sp * gamma_sigma_sp + 0;
-  vector[n_Sediment] gamma_sed = gamma_z_sed * gamma_sigma_sed + 0;
+  vector[n_Species] log_alpha_sp = log_alpha_z_sp * log_alpha_sigma_sp + log_alpha_mu;
+  vector[n_Sediment] log_alpha_sed = log_alpha_z_sed * log_alpha_sigma_sed + 0;
+  vector[n_Species] log_tau_sp = log_tau_z_sp * log_tau_sigma_sp + log_tau_mu;
+  vector[n_Sediment] log_tau_sed = log_tau_z_sed * log_tau_sigma_sed + 0;
+  vector[n_Species] log_lambda_sp = log_lambda_z_sp * log_lambda_sigma_sp + log_lambda_mu;
+  vector[n_Sediment] log_lambda_sed = log_lambda_z_sed * log_lambda_sigma_sed + 0;
 }
 
 model{
   // Priors
-  // Decay constant k
-  alpha_mu ~ normal( log(0.1) , 1 );
-  alpha_sigma_sp ~ normal( 0 , 1 )T[0,];
-  alpha_sigma_sed ~ normal( 0 , 1 )T[0,];
-  alpha_z_sp ~ std_normal(); // standard normal for z-scores
-  alpha_z_sed ~ std_normal();
+  // Initial decay rate
+  log_alpha_mu ~ normal( log(0.1) , 1 );
+  log_alpha_sigma_sp ~ normal( 0 , 0.5 )T[0,];
+  log_alpha_sigma_sed ~ normal( 0 , 0.5 )T[0,];
+  log_alpha_z_sp ~ std_normal(); // standard normal for z-scores
+  log_alpha_z_sed ~ std_normal();
   beta ~ normal( 0 , 0.1 );
   
-  // "Refractory" proportion r
-  gamma_mu ~ normal( logit(0.1) , 1 );
-  gamma_sigma_sp ~ normal( 0 , 1 )T[0,];
-  gamma_sigma_sed ~ normal( 0 , 1 )T[0,];
-  gamma_z_sp ~ std_normal();
-  gamma_z_sed ~ std_normal();
+  // Final decay rate
+  log_tau_mu ~ normal( log(0.1) , 1 );
+  log_tau_sigma_sp ~ normal( 0 , 0.5 )T[0,];
+  log_tau_sigma_sed ~ normal( 0 , 0.5 )T[0,];
+  log_tau_z_sp ~ std_normal(); // standard normal for z-scores
+  log_tau_z_sed ~ std_normal();
+  gamma ~ normal( 0 , 0.1 );
+  
+  // Decay constant of decay rate
+  log_lambda_mu ~ normal( log(0.1) , 1 );
+  log_lambda_sigma_sp ~ normal( 0 , 0.5 )T[0,];
+  log_lambda_sigma_sed ~ normal( 0 , 0.5 )T[0,];
+  log_lambda_z_sp ~ std_normal(); // standard normal for z-scores
+  log_lambda_z_sed ~ std_normal();
   delta ~ normal( 0 , 0.1 );
   
   // Likelihood precision
   nu ~ gamma( square(30) / square(20) , 30 / square(20) );
   
   // Model
-  vector[n] k = exp(
-    alpha_mu + alpha_sp[Species] + alpha_sed[Sediment] + beta * Load
+  vector[n] alpha = exp(
+    log_alpha_sp[Species] + log_alpha_sed[Sediment] + beta * Load
   );
-  vector[n] r = inv_logit(
-    gamma_mu + gamma_sp[Species] + gamma_sed[Sediment] + delta * Load
+  
+  vector[n] tau = exp(
+    log_tau_sp[Species] + log_tau_sed[Sediment] + gamma * Load
   );
-  vector[n] mu = (1 - r) .* exp( -k .* Day ) + r;
+  
+  vector[n] lambda = exp(
+    log_lambda_sp[Species] + log_lambda_sed[Sediment] + delta * Load
+  );
+  
+  // The function describing the exponential decay rate k is
+  // ( alpha - tau ) * exp( -lambda * Day ) + tau
+  vector[n] mu = exp(
+    -tau .* Day + ( alpha - tau ) ./ lambda .* ( exp( -lambda .* Day ) - 1 )
+  );
 
   // Beta likelihood
   Proportion ~ beta( mu * nu , (1 - mu) * nu );
